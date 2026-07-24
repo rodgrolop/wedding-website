@@ -98,7 +98,7 @@ const styles: Record<string, CSSProperties> = {
     width: "80%",
     maxWidth: "1280px",
     margin: "0 auto",
-    padding: 0,
+    padding: "6px 0",
     textAlign: "center",
     fontFamily: "Roboto Mono, monospace",
     fontWeight: 700,

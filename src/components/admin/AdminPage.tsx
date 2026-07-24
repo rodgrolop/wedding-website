@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { API_BASE } from "../gallery/api";
 import type { Photo, PhotoState } from "../gallery/api";
 import BackToHome from "../nav/BackToHome";
-import { resetGalleryRotation } from "../gallery/PhotoGrid";
+import { resetGalleryRotation } from "../gallery/galleryRotation";
 
 const TOKEN_KEY = "wedding_admin_token";
 
@@ -60,6 +60,9 @@ const AdminPage = () => {
   }, []);
 
   useEffect(() => {
+    // False positive: fetchPending is async, so its setState calls run AFTER the
+    // awaited fetch (a later microtask), never synchronously in this effect body.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (token) void fetchPending(token);
   }, [token, fetchPending]);
 

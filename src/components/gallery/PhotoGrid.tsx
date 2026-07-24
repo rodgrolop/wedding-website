@@ -2,15 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { API_BASE } from "./api";
 import type { Photo } from "./api";
+import { SEEN_KEY, FEATURED_KEY, loadSet, saveSet } from "./galleryRotation";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
 
-const POLL_MS = 10000;
-
-// Persisted rotation memory (localStorage, per browser). `seen` = shown in any
-// slot; `featured` = shown in the big 2x2 slot. Used to prioritise photos that
-// haven't appeared yet so, with many uploads, (almost) everyone gets airtime.
-const SEEN_KEY = "gallery_seen_keys";
-const FEATURED_KEY = "gallery_featured_keys";
+const POLL_MS = 15000;
 
 // Fixed, no-scroll mosaic dimensions. The featured tile spans 2x2, so the
 // number of photos shown at once is cols*rows - 3.
@@ -21,24 +16,6 @@ const GRID = {
 
 type Selection = { featured: Photo | null; smalls: Photo[] };
 
-function loadSet(key: string): Set<string> {
-  try {
-    const raw = localStorage.getItem(key);
-    const arr = raw ? (JSON.parse(raw) as string[]) : [];
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveSet(key: string, set: Set<string>) {
-  try {
-    localStorage.setItem(key, JSON.stringify([...set]));
-  } catch {
-    // storage full / unavailable: rotation just won't persist
-  }
-}
-
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -48,16 +25,61 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-// Clears the persisted rotation memory. Exposed so the /admin panel can reset
-// the projected gallery (same browser). An open /galeria tab reacts live via
-// the window 'storage' event below.
-export function resetGalleryRotation() {
-  try {
-    localStorage.removeItem(SEEN_KEY);
-    localStorage.removeItem(FEATURED_KEY);
-  } catch {
-    /* storage unavailable */
-  }
+// Crossfades between images when `src` changes so poll refreshes swap smoothly
+// instead of blinking. Each new src is stacked on top at opacity 0, faded in
+// once it has loaded, and the layers beneath are dropped when the fade ends
+// (so the old photo stays visible underneath during the transition).
+type CrossfadeLayer = { id: number; src: string; visible: boolean };
+
+function CrossfadeImage({ src, eager }: { src: string; eager?: boolean }) {
+  const [layers, setLayers] = useState<CrossfadeLayer[]>(() => [
+    { id: 0, src, visible: true },
+  ]);
+  const nextId = useRef(1);
+
+  // Push a new layer whenever the src changes (skip if it's already on top).
+  useEffect(() => {
+    setLayers((prev) => {
+      if (prev.length && prev[prev.length - 1].src === src) return prev;
+      return [...prev, { id: nextId.current++, src, visible: false }];
+    });
+  }, [src]);
+
+  // Reveal a layer once its image has decoded so we never fade into a blank.
+  const reveal = (id: number) =>
+    setLayers((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, visible: true } : l)),
+    );
+
+  // Cached images may already be complete before onLoad can attach, so this
+  // ref check covers that case (onLoad handles the network path).
+  const checkComplete = (id: number) => (img: HTMLImageElement | null) => {
+    if (img && img.complete && img.naturalWidth > 0) reveal(id);
+  };
+
+  // After the top layer has finished fading in, drop everything beneath it.
+  const handleTransitionEnd = (id: number) =>
+    setLayers((prev) => {
+      const idx = prev.findIndex((l) => l.id === id);
+      return idx <= 0 ? prev : prev.slice(idx);
+    });
+
+  return (
+    <div style={styles.crossfadeWrap}>
+      {layers.map((l) => (
+        <img
+          key={l.id}
+          ref={checkComplete(l.id)}
+          src={l.src}
+          alt=""
+          loading={eager ? "eager" : "lazy"}
+          onLoad={() => reveal(l.id)}
+          onTransitionEnd={() => handleTransitionEnd(l.id)}
+          style={{ ...styles.crossfadeImg, opacity: l.visible ? 1 : 0 }}
+        />
+      ))}
+    </div>
+  );
 }
 
 // Shimmer animation for the initial-load skeleton tiles. Injected once via a
@@ -169,6 +191,10 @@ const PhotoGrid = () => {
   useEffect(() => {
     mounted.current = true;
     if (!active) return () => undefined;
+    // False positive: fetchPhotos is async, so its setState calls run AFTER the
+    // awaited fetch (a later microtask), never synchronously in this effect body,
+    // so no cascading render occurs.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchPhotos();
     const id = window.setInterval(fetchPhotos, POLL_MS);
     const onVisible = () => {
@@ -243,24 +269,26 @@ const PhotoGrid = () => {
 
       {hasPhotos && (
         <div style={gridStyle}>
+          {/* Cells are keyed by POSITION (not photo key) so the button DOM stays
+              mounted across polls and CrossfadeImage can transition in place. */}
           {selection.featured && (
             <button
-              key={selection.featured.key}
+              key="featured"
               type="button"
               style={{ ...styles.cell, ...styles.featured }}
               onClick={() => setLightbox(selection.featured?.url ?? null)}
             >
-              <img src={selection.featured.url} alt="" style={styles.img} />
+              <CrossfadeImage src={selection.featured.url} eager />
             </button>
           )}
-          {selection.smalls.map((p) => (
+          {selection.smalls.map((p, i) => (
             <button
-              key={p.key}
+              key={`slot-${i}`}
               type="button"
               style={styles.cell}
               onClick={() => setLightbox(p.url)}
             >
-              <img src={p.url} alt="" loading="lazy" style={styles.img} />
+              <CrossfadeImage src={p.url} />
             </button>
           ))}
         </div>
@@ -315,6 +343,21 @@ const styles: Record<string, CSSProperties> = {
     height: "100%",
     objectFit: "cover",
     display: "block",
+  },
+  // Crossfade container: fills the cell; each image layer is absolutely stacked.
+  crossfadeWrap: {
+    position: "relative",
+    width: "100%",
+    height: "100%",
+  },
+  crossfadeImg: {
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    display: "block",
+    transition: "opacity 600ms ease",
   },
   empty: {
     color: "rgba(255,255,255,0.6)",

@@ -16,6 +16,7 @@ import LineUp from "./components/names/LineUp";
 import MapSection from "./components/map/MapSection";
 import TransportInfoSection from "./components/transport/TransportInfoSection";
 import GallerySection from "./components/gallery/GallerySection";
+import PhotoUpload from "./components/gallery/PhotoUpload";
 import Footer from "./components/footer/Footer";
 import Ribbon from "./components/ribbon/Ribbon";
 import Preloader from "./components/preloader/Preloader";
@@ -25,7 +26,7 @@ import LazyMount from "./components/common/LazyMount";
 
 // Playlist served from /public. Add more here (e.g. "/track2.mp3",
 // "/track3.mp3") and the "next track" control appears automatically.
-const TRACKS = ["/track.mp3"];
+const TRACKS = ["/track.mp3", "/track2.mp3", "/track3.mp3", "/track4.mp3"];
 
 // Session-scoped flag: once the user has entered, remounting <App/> (e.g. after
 // navigating to /galeria and back) skips the preloader. It lives at module
@@ -153,6 +154,7 @@ const App = () => {
         <LazyMount minHeight="80vh">
           <GallerySection />
         </LazyMount>
+        <PhotoUpload />
       </div>
       <div id="info">
         <Footer />
