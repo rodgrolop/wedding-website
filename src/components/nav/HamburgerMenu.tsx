@@ -18,7 +18,8 @@ const LINKS: NavLink[] = [
   { label: "PARADAS", id: "paradas" },
   { label: "GALERÍA", id: "galeria" },
   { label: "+INFO", id: "info" },
-  { label: "GALERÍA DE FOTOS", to: "/galeria" },
+  { label: "SHOWCASE", to: "/galeria" },
+  { label: "ALBUM COMPLETO", to: "/album" },
   { label: "SUBIR FOTO", to: "/subir" },
 ];
 

@@ -4,6 +4,7 @@ import { API_BASE } from "../gallery/api";
 import type { Photo, PhotoState } from "../gallery/api";
 import BackToHome from "../nav/BackToHome";
 import { resetGalleryRotation } from "../gallery/galleryRotation";
+import { useBreakpoint } from "../../hooks/useBreakpoint";
 
 const TOKEN_KEY = "wedding_admin_token";
 
@@ -30,6 +31,7 @@ const AdminPage = () => {
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState(false);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const isMobile = useBreakpoint() === "mobile";
 
   const fetchPending = useCallback(async (tok: string) => {
     setLoading(true);
@@ -180,7 +182,16 @@ const AdminPage = () => {
         <p style={styles.muted}>No hay fotos todavía.</p>
       )}
 
-      <div style={styles.grid}>
+      <div
+        style={{
+          ...styles.grid,
+          // Mobile: 2 fixed columns so we don't waste space with 1-up.
+          // Desktop: auto-fill as many ~260px columns as fit.
+          gridTemplateColumns: isMobile
+            ? "repeat(2, 1fr)"
+            : "repeat(auto-fill, minmax(260px, 1fr))",
+        }}
+      >
         {items.map((p) => {
           const st = stateOf(p);
           return (
@@ -253,7 +264,7 @@ const styles: Record<string, CSSProperties> = {
   topActions: { display: "flex", gap: "8px" },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+    gridTemplateColumns: "repeat(2, 1fr)",
     gap: "16px",
   },
   card: {

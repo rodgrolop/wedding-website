@@ -46,10 +46,15 @@ function CrossfadeImage({ src, eager }: { src: string; eager?: boolean }) {
   }, [src]);
 
   // Reveal a layer once its image has decoded so we never fade into a blank.
+  // Idempotent: if it's already visible, return the SAME array so React bails
+  // out. The ref callback below fires on every render, so without this guard a
+  // cached (already-complete) image would loop setState forever (React #185).
   const reveal = (id: number) =>
-    setLayers((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, visible: true } : l)),
-    );
+    setLayers((prev) => {
+      const layer = prev.find((l) => l.id === id);
+      if (!layer || layer.visible) return prev;
+      return prev.map((l) => (l.id === id ? { ...l, visible: true } : l));
+    });
 
   // Cached images may already be complete before onLoad can attach, so this
   // ref check covers that case (onLoad handles the network path).
