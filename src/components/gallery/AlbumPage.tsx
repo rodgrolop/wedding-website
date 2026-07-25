@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { API_BASE } from "./api";
 import type { Photo } from "./api";
@@ -18,7 +18,9 @@ const AlbumPage = () => {
   const [visibleCount, setVisibleCount] = useState(BATCH);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  // Lightbox holds the INDEX into `photos` (not the url) so prev/next can
+  // step through the full album, wrapping at both ends.
+  const [lightbox, setLightbox] = useState<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // One-shot fetch of all approved photos (already sorted newest-first by the
@@ -30,7 +32,9 @@ const AlbumPage = () => {
         const res = await fetch(`${API_BASE}/gallery/photos`);
         const data = await res.json();
         const list: Photo[] = Array.isArray(data.photos) ? data.photos : [];
-        list.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+        list.sort(
+          (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
+        );
         if (!cancelled) setPhotos(list);
       } catch {
         if (!cancelled) setError(true);
@@ -62,15 +66,27 @@ const AlbumPage = () => {
     return () => io.disconnect();
   }, [visibleCount, photos.length]);
 
-  // Close the lightbox with Escape.
+  const showPrev = useCallback(() => {
+    setLightbox((i) =>
+      i === null ? i : (i - 1 + photos.length) % photos.length,
+    );
+  }, [photos.length]);
+
+  const showNext = useCallback(() => {
+    setLightbox((i) => (i === null ? i : (i + 1) % photos.length));
+  }, [photos.length]);
+
+  // Close with Escape, navigate with the arrow keys.
   useEffect(() => {
-    if (!lightbox) return;
+    if (lightbox === null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setLightbox(null);
+      else if (e.key === "ArrowLeft") showPrev();
+      else if (e.key === "ArrowRight") showNext();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox]);
+  }, [lightbox, showPrev, showNext]);
 
   const visible = photos.slice(0, visibleCount);
 
@@ -101,12 +117,12 @@ const AlbumPage = () => {
             : "repeat(auto-fill, minmax(200px, 1fr))",
         }}
       >
-        {visible.map((p) => (
+        {visible.map((p, i) => (
           <button
             key={p.key}
             type="button"
             style={styles.cell}
-            onClick={() => setLightbox(p.url)}
+            onClick={() => setLightbox(i)}
           >
             <img
               src={p.url}
@@ -122,14 +138,48 @@ const AlbumPage = () => {
       {/* Bottom sentinel: watched to pull the next batch. */}
       <div ref={sentinelRef} style={styles.sentinel} aria-hidden />
 
-      {lightbox && (
+      {lightbox !== null && photos[lightbox] && (
         <div
           style={styles.lightbox}
           onClick={() => setLightbox(null)}
           role="dialog"
           aria-modal="true"
         >
-          <img src={lightbox} alt="" style={styles.lightboxImg} />
+          <img
+            src={photos[lightbox].url}
+            alt=""
+            style={styles.lightboxImg}
+            onClick={(e) => e.stopPropagation()}
+          />
+          {photos.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Foto anterior"
+                style={{ ...styles.navButton, left: "12px" }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  showPrev();
+                }}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                aria-label="Foto siguiente"
+                style={{ ...styles.navButton, right: "12px" }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  showNext();
+                }}
+              >
+                ›
+              </button>
+              <span style={styles.counter}>
+                {lightbox + 1} / {photos.length}
+              </span>
+            </>
+          )}
         </div>
       )}
 
@@ -213,6 +263,36 @@ const styles: Record<string, CSSProperties> = {
     maxWidth: "100%",
     maxHeight: "100%",
     objectFit: "contain",
+    cursor: "default",
+  },
+  navButton: {
+    position: "absolute",
+    top: "50%",
+    transform: "translateY(-50%)",
+    width: "48px",
+    height: "48px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "50%",
+    border: "1px solid rgba(255,255,255,0.35)",
+    backgroundColor: "rgba(0,0,0,0.5)",
+    color: "white",
+    fontFamily: "Roboto Mono, monospace",
+    fontSize: "1.8rem",
+    lineHeight: 1,
+    cursor: "pointer",
+    padding: 0,
+    backdropFilter: "blur(4px)",
+  },
+  counter: {
+    position: "absolute",
+    bottom: "16px",
+    left: "50%",
+    transform: "translateX(-50%)",
+    color: "rgba(255,255,255,0.75)",
+    fontFamily: "Roboto Mono, monospace",
+    fontSize: "0.8rem",
   },
 };
 

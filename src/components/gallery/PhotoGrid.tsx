@@ -7,11 +7,25 @@ import { useBreakpoint } from "../../hooks/useBreakpoint";
 
 const POLL_MS = 15000;
 
-// Fixed, no-scroll mosaic dimensions. The featured tile spans 2x2, so the
-// number of photos shown at once is cols*rows - 3.
+// Fixed, no-scroll mosaic dimensions. Grid columns are UNITS, not visual
+// columns: on desktop the 12-unit grid renders 8 visual columns of 1.5 units
+// each (smallColSpan 3 = 1.5 visual columns) with the featured tile at
+// 6 units x 2 rows (= 3 visual columns x 2 rows).
 const GRID = {
-  mobile: { cols: 3, rows: 4 },
-  other: { cols: 6, rows: 3 },
+  mobile: {
+    cols: 3,
+    rows: 4,
+    featuredColSpan: 2,
+    featuredRowSpan: 2,
+    smallColSpan: 1,
+  },
+  other: {
+    cols: 12,
+    rows: 3,
+    featuredColSpan: 6,
+    featuredRowSpan: 2,
+    smallColSpan: 3,
+  },
 } as const;
 
 type Selection = { featured: Photo | null; smalls: Photo[] };
@@ -111,9 +125,11 @@ const SKELETON_CSS = `
 
 const PhotoGrid = () => {
   const bp = useBreakpoint();
-  const { cols, rows } = bp === "mobile" ? GRID.mobile : GRID.other;
-  const capacity = cols * rows - 3; // total photos (featured + smalls)
-  const smallCount = capacity - 1;
+  const { cols, rows, featuredColSpan, featuredRowSpan, smallColSpan } =
+    bp === "mobile" ? GRID.mobile : GRID.other;
+  // total photos = 1 featured + however many smalls fit in the remaining units
+  const smallCount =
+    (cols * rows - featuredColSpan * featuredRowSpan) / smallColSpan;
 
   const [selection, setSelection] = useState<Selection>({
     featured: null,
@@ -246,6 +262,13 @@ const PhotoGrid = () => {
     gridTemplateColumns: `repeat(${cols}, 1fr)`,
     gridTemplateRows: `repeat(${rows}, 1fr)`,
   };
+  const featuredStyle: CSSProperties = {
+    gridColumn: `span ${featuredColSpan}`,
+    gridRow: `span ${featuredRowSpan}`,
+  };
+  const smallStyle: CSSProperties = {
+    gridColumn: `span ${smallColSpan}`,
+  };
 
   return (
     <div ref={rootRef} style={styles.root}>
@@ -256,13 +279,13 @@ const PhotoGrid = () => {
         <div style={gridStyle} aria-hidden>
           <div
             className="gallery-skeleton-cell"
-            style={{ ...styles.cell, ...styles.featured }}
+            style={{ ...styles.cell, ...featuredStyle }}
           />
           {Array.from({ length: smallCount }).map((_, i) => (
             <div
               key={i}
               className="gallery-skeleton-cell"
-              style={styles.cell}
+              style={{ ...styles.cell, ...smallStyle }}
             />
           ))}
         </div>
@@ -280,7 +303,7 @@ const PhotoGrid = () => {
             <button
               key="featured"
               type="button"
-              style={{ ...styles.cell, ...styles.featured }}
+              style={{ ...styles.cell, ...featuredStyle }}
               onClick={() => setLightbox(selection.featured?.url ?? null)}
             >
               <CrossfadeImage src={selection.featured.url} eager />
@@ -290,7 +313,7 @@ const PhotoGrid = () => {
             <button
               key={`slot-${i}`}
               type="button"
-              style={styles.cell}
+              style={{ ...styles.cell, ...smallStyle }}
               onClick={() => setLightbox(p.url)}
             >
               <CrossfadeImage src={p.url} />
@@ -338,10 +361,6 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     minWidth: 0,
     minHeight: 0,
-  },
-  featured: {
-    gridColumn: "span 2",
-    gridRow: "span 2",
   },
   img: {
     width: "100%",
