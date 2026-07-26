@@ -215,7 +215,7 @@ const NAMES: string[] = [
 ];
 
 // Parents: shown in a fixed order (never shuffled) on their own row.
-const PARENTS: string[] = ["MARILUZ", "GONZALO", "JOSÉ", "ELVIRA"];
+const PARENTS: string[] = ["MARILUZ", "GONZALO", "JOSE", "ELVIRA"];
 
 const LineUp = () => {
   // shuffled once per mount -> a fresh random order on every page load
