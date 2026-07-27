@@ -131,7 +131,6 @@ const NAMES: string[] = [
   "Deivid",
   "Álex",
   "Pitufo",
-  "Raulito",
   "Josemi",
   "Tete",
   "Gema",
