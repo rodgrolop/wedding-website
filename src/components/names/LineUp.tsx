@@ -110,7 +110,7 @@ const NAMES: string[] = [
   "Andreçao",
   "Labio",
   "Masto",
-  "Quisco",
+  "Kisko",
   "Pedro Vera",
   "Utrilla",
   "Almu",
