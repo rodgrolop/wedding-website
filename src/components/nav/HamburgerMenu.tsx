@@ -16,10 +16,11 @@ const LINKS: NavLink[] = [
   { label: "LINEUP", id: "lineup" },
   { label: "TRANSPORTE", id: "transporte" },
   { label: "PARADAS", id: "paradas" },
+  { label: "SITEMAP", id: "sitemap" },
   { label: "GALERÍA", id: "galeria" },
   { label: "+INFO", id: "info" },
   { label: "SHOWCASE", to: "/galeria" },
-  { label: "ALBUM COMPLETO", to: "/album" },
+  { label: "ÁLBUM COMPLETO", to: "/album" },
   { label: "SUBIR FOTO", to: "/subir" },
 ];
 

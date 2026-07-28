@@ -1,9 +1,22 @@
+import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { VENUES, directionsUrl } from "../../data/venues";
 
 // Footer: 4 blocks. The first shows the wedding brand/location/date; the other
 // 3 repeat the venue info from the "Paradas" section.
 const Footer = () => {
+  const [faqOpen, setFaqOpen] = useState(false);
+
+  // Close the popup with Escape.
+  useEffect(() => {
+    if (!faqOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFaqOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [faqOpen]);
+
   return (
     <footer style={styles.wrapper}>
       <div style={styles.grid}>
@@ -17,6 +30,13 @@ const Footer = () => {
             Salones María Luisa - Torredonjimeno
           </div>
           <div style={styles.brandDate}>1 de Agosto de 2026 - 20:00</div>
+          <button
+            type="button"
+            style={styles.faqButton}
+            onClick={() => setFaqOpen(true)}
+          >
+            PREGUNTAS FRECUENTES
+          </button>
         </div>
 
         {VENUES.map((v) => (
@@ -59,6 +79,28 @@ const Footer = () => {
           </div>
         ))}
       </div>
+
+      {faqOpen && (
+        <div
+          style={styles.modalOverlay}
+          onClick={() => setFaqOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div style={styles.modalTitle}>Número de cuenta:</div>
+            <div style={styles.modalText}>ES89 0049 1770 9528 1030 6215</div>
+            <button
+              type="button"
+              style={styles.modalClose}
+              onClick={() => setFaqOpen(false)}
+              aria-label="Cerrar"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
     </footer>
   );
 };
@@ -128,6 +170,68 @@ const styles: Record<string, CSSProperties> = {
     gap: "8px",
     fontSize: "0.9rem",
     lineHeight: 1.4,
+  },
+  // Same font size as the venue names (styles.name) but weight 500.
+  faqButton: {
+    fontFamily: "Roboto Mono, monospace",
+    fontSize: "1.05rem",
+    fontWeight: 500,
+    color: "white",
+    background: "transparent",
+    border: "none",
+    padding: 0,
+    cursor: "pointer",
+    width: "fit-content",
+  },
+  modalOverlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 1000,
+    background: "rgba(0,0,0,0.9)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "24px",
+  },
+  modal: {
+    position: "relative",
+    backgroundColor: "black",
+    border: "1px solid rgba(255,255,255,0.35)",
+    borderRadius: "12px",
+    padding: "32px 40px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
+    fontFamily: "Roboto Mono, monospace",
+    color: "white",
+    maxWidth: "90vw",
+    boxSizing: "border-box",
+  },
+  modalTitle: {
+    fontWeight: 700,
+    fontSize: "1.05rem",
+  },
+  modalText: {
+    fontWeight: 300,
+    fontSize: "0.95rem",
+    color: "#cfcfcf",
+    wordBreak: "break-word",
+  },
+  modalClose: {
+    position: "absolute",
+    top: "10px",
+    right: "10px",
+    width: "32px",
+    height: "32px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "transparent",
+    border: "none",
+    color: "rgba(255,255,255,0.7)",
+    fontSize: "1rem",
+    cursor: "pointer",
+    padding: 0,
   },
   time: {
     fontSize: "1rem",

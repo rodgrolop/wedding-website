@@ -19,6 +19,7 @@ import GallerySection from "./components/gallery/GallerySection";
 import PhotoUpload from "./components/gallery/PhotoUpload";
 import Footer from "./components/footer/Footer";
 import Ribbon from "./components/ribbon/Ribbon";
+import SitemapSection from "./components/sitemap/SitemapSection";
 import Preloader from "./components/preloader/Preloader";
 import Controls from "./components/controls/Controls";
 import HamburgerMenu from "./components/nav/HamburgerMenu";
@@ -149,6 +150,9 @@ const App = () => {
       </div>
       <div id="paradas">
         <TransportInfoSection />
+      </div>
+      <div id="sitemap">
+        <SitemapSection />
       </div>
       <div id="galeria">
         <LazyMount minHeight="80vh">
