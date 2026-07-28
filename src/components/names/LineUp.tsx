@@ -94,7 +94,7 @@ const NAMES: string[] = [
   "Ivor",
   "Carmelo",
   "Elisa",
-  "Pollete",
+  "Poyete",
   "Carol Prima",
   "Dani Apu",
   "Raqueee",
