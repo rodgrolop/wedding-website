@@ -80,6 +80,11 @@ const Footer = () => {
         ))}
       </div>
 
+      <div style={styles.busNote}>
+        La vuelta del autobús será a las 6:30 aproximadamente. Realiza las
+        mismas paradas que en la ida.
+      </div>
+
       {faqOpen && (
         <div
           style={styles.modalOverlay}
@@ -252,6 +257,16 @@ const styles: Record<string, CSSProperties> = {
     textDecoration: "none",
     fontWeight: 700,
     width: "fit-content",
+  },
+  // Full-width note below the blocks; same font treatment as the venue names.
+  busNote: {
+    width: "100%",
+    boxSizing: "border-box",
+    marginTop: "40px",
+    textAlign: "center",
+    fontWeight: 700,
+    fontSize: "1.05rem",
+    lineHeight: 1.4,
   },
 };
 
