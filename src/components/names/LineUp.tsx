@@ -210,7 +210,8 @@ const NAMES: string[] = [
   "Eloisa",
   "Chunga",
   "Kike Carmona",
-  "Marta C."
+  "Marta C.",
+  "Sonia"
 ];
 
 // Parents: shown in a fixed order (never shuffled) on their own row.
