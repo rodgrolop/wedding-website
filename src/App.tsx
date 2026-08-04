@@ -13,10 +13,8 @@ import { readMode, readMuted } from "./audio/preferences";
 import { useBreakpoint } from "./hooks/useBreakpoint";
 import Countdown from "./components/countdown/Countdown";
 import LineUp from "./components/names/LineUp";
-import MapSection from "./components/map/MapSection";
 import TransportInfoSection from "./components/transport/TransportInfoSection";
 import GallerySection from "./components/gallery/GallerySection";
-import PhotoUpload from "./components/gallery/PhotoUpload";
 import Footer from "./components/footer/Footer";
 import Ribbon from "./components/ribbon/Ribbon";
 import SitemapSection from "./components/sitemap/SitemapSection";
@@ -143,11 +141,6 @@ const App = () => {
       <div id="lineup">
         <LineUp />
       </div>
-      <div id="transporte">
-        <LazyMount minHeight="80vh">
-          <MapSection />
-        </LazyMount>
-      </div>
       <div id="paradas">
         <TransportInfoSection />
       </div>
@@ -158,7 +151,6 @@ const App = () => {
         <LazyMount minHeight="80vh">
           <GallerySection />
         </LazyMount>
-        <PhotoUpload />
       </div>
       <div id="info">
         <Footer />
