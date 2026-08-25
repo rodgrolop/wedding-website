@@ -1,6 +1,8 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
+import { useEscapeKey } from "../../hooks/useEscapeKey";
+import { circleButton } from "../../sharedStyles";
 
 // Approximate top offset (px) to sit the toggle around the top of "MJ RODRIGO".
 // Using fixed px instead of measuring the row (whose line-height makes it
@@ -32,17 +34,17 @@ const HamburgerMenu = () => {
   const toggleTop =
     bp === "mobile" ? TOGGLE_TOP_PX.mobile : TOGGLE_TOP_PX.other;
 
-  // Close on Escape and lock body scroll while the overlay is open.
+  useEscapeKey(
+    open,
+    useCallback(() => setOpen(false), []),
+  );
+
+  // Lock body scroll while the overlay is open.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
     };
   }, [open]);
@@ -146,20 +148,10 @@ const styles: Record<string, CSSProperties> = {
     pointerEvents: "none",
   },
   toggle: {
+    ...circleButton,
     pointerEvents: "auto",
     zIndex: 6001,
-    width: "48px",
-    height: "48px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: "50%",
-    border: "1px solid rgba(255,255,255,0.35)",
     background: "rgba(0,0,0,0.35)",
-    color: "#fff",
-    cursor: "pointer",
-    padding: 0,
-    backdropFilter: "blur(4px)",
   },
   overlay: {
     position: "fixed",

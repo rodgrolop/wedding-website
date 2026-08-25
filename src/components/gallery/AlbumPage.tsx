@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { API_BASE } from "./api";
+import { fetchPhotos } from "./api";
 import type { Photo } from "./api";
 import BackToHome from "../nav/BackToHome";
+import BrandHeader from "../common/BrandHeader";
+import Lightbox from "../common/Lightbox";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
+import {
+  MONO_FONT,
+  brandSubtitle,
+  circleButton,
+  mutedText,
+  standalonePage,
+} from "../../sharedStyles";
 
 // How many tiles to reveal per batch. The IntersectionObserver keeps requesting
 // batches while the bottom sentinel is in view, so the first load auto-fills a
@@ -23,18 +32,12 @@ const AlbumPage = () => {
   const [lightbox, setLightbox] = useState<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  // One-shot fetch of all approved photos (already sorted newest-first by the
-  // API; re-sorted here defensively). No polling.
+  // One-shot fetch of all approved photos, newest first. No polling.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/gallery/photos`);
-        const data = await res.json();
-        const list: Photo[] = Array.isArray(data.photos) ? data.photos : [];
-        list.sort(
-          (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
-        );
+        const list = await fetchPhotos();
         if (!cancelled) setPhotos(list);
       } catch {
         if (!cancelled) setError(true);
@@ -76,12 +79,11 @@ const AlbumPage = () => {
     setLightbox((i) => (i === null ? i : (i + 1) % photos.length));
   }, [photos.length]);
 
-  // Close with Escape, navigate with the arrow keys.
+  // Navigate with the arrow keys (Escape is handled by the Lightbox itself).
   useEffect(() => {
     if (lightbox === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightbox(null);
-      else if (e.key === "ArrowLeft") showPrev();
+      if (e.key === "ArrowLeft") showPrev();
       else if (e.key === "ArrowRight") showNext();
     };
     window.addEventListener("keydown", onKey);
@@ -92,10 +94,7 @@ const AlbumPage = () => {
 
   return (
     <main style={styles.page}>
-      <header style={styles.header}>
-        <span style={styles.brandWhite}>BODAMJ</span>
-        <span style={styles.brandTrans}>RODRIGO</span>
-      </header>
+      <BrandHeader />
       <p style={styles.subtitle}>
         Álbum completo · {photos.length}{" "}
         {photos.length === 1 ? "foto" : "fotos"}
@@ -139,18 +138,12 @@ const AlbumPage = () => {
       <div ref={sentinelRef} style={styles.sentinel} aria-hidden />
 
       {lightbox !== null && photos[lightbox] && (
-        <div
-          style={styles.lightbox}
-          onClick={() => setLightbox(null)}
-          role="dialog"
-          aria-modal="true"
+        <Lightbox
+          src={photos[lightbox].url}
+          onClose={() => setLightbox(null)}
+          imageStyle={styles.lightboxImg}
+          closeOnImageClick={false}
         >
-          <img
-            src={photos[lightbox].url}
-            alt=""
-            style={styles.lightboxImg}
-            onClick={(e) => e.stopPropagation()}
-          />
           {photos.length > 1 && (
             <>
               <button
@@ -180,7 +173,7 @@ const AlbumPage = () => {
               </span>
             </>
           )}
-        </div>
+        </Lightbox>
       )}
 
       <BackToHome />
@@ -189,40 +182,9 @@ const AlbumPage = () => {
 };
 
 const styles: Record<string, CSSProperties> = {
-  page: {
-    minHeight: "100vh",
-    width: "100%",
-    backgroundColor: "black",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    boxSizing: "border-box",
-    padding: "48px 16px 64px",
-  },
-  header: {
-    display: "flex",
-    alignItems: "baseline",
-    gap: "2px",
-    fontFamily: "Roboto Mono, monospace",
-    fontWeight: 700,
-    fontSize: "1.6rem",
-    lineHeight: 1,
-  },
-  brandWhite: { color: "white" },
-  brandTrans: { color: "transparent", WebkitTextStroke: "1px white" },
-  subtitle: {
-    color: "white",
-    fontFamily: "Roboto Mono, monospace",
-    fontSize: "0.85rem",
-    opacity: 0.7,
-    marginTop: "12px",
-    marginBottom: "24px",
-  },
-  muted: {
-    color: "rgba(255,255,255,0.6)",
-    fontFamily: "Roboto Mono, monospace",
-    fontSize: "0.9rem",
-  },
+  page: { ...standalonePage, padding: "48px 16px 64px" },
+  subtitle: { ...brandSubtitle, marginBottom: "24px" },
+  muted: mutedText,
   grid: {
     display: "grid",
     gap: "6px",
@@ -248,42 +210,17 @@ const styles: Record<string, CSSProperties> = {
     width: "100%",
     height: "1px",
   },
-  lightbox: {
-    position: "fixed",
-    inset: 0,
-    zIndex: 1000,
-    background: "rgba(0,0,0,0.9)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "24px",
-    cursor: "zoom-out",
-  },
   lightboxImg: {
-    maxWidth: "100%",
-    maxHeight: "100%",
-    objectFit: "contain",
     cursor: "default",
   },
   navButton: {
+    ...circleButton,
     position: "absolute",
     top: "50%",
     transform: "translateY(-50%)",
-    width: "48px",
-    height: "48px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: "50%",
-    border: "1px solid rgba(255,255,255,0.35)",
-    backgroundColor: "rgba(0,0,0,0.5)",
-    color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "1.8rem",
     lineHeight: 1,
-    cursor: "pointer",
-    padding: 0,
-    backdropFilter: "blur(4px)",
   },
   counter: {
     position: "absolute",
@@ -291,7 +228,7 @@ const styles: Record<string, CSSProperties> = {
     left: "50%",
     transform: "translateX(-50%)",
     color: "rgba(255,255,255,0.75)",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "0.8rem",
   },
 };

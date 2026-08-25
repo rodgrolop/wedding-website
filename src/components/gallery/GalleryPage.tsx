@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import PhotoGrid from "./PhotoGrid";
 import BackToHome from "../nav/BackToHome";
+import { useFullscreen } from "../../hooks/useFullscreen";
+import { circleButton } from "../../sharedStyles";
 
 const IconEnterFullscreen = () => (
   <svg
@@ -43,25 +44,7 @@ const IconExitFullscreen = () => (
 // grid and offers a browser-fullscreen toggle so it can be projected on a big
 // screen. More "projection" modes will be added later.
 const GalleryPage = () => {
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-
-  const toggleFullscreen = useCallback(async () => {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else {
-        await document.documentElement.requestFullscreen();
-      }
-    } catch {
-      // fullscreen may be blocked (e.g. permissions); ignore silently
-    }
-  }, []);
+  const { isFullscreen, toggleFullscreen } = useFullscreen();
 
   return (
     <main style={styles.page}>
@@ -95,22 +78,11 @@ const styles: Record<string, CSSProperties> = {
     overflow: "hidden",
   },
   fsButton: {
+    ...circleButton,
     position: "fixed",
     right: "16px",
     bottom: "16px",
     zIndex: 50,
-    width: "48px",
-    height: "48px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: "50%",
-    border: "1px solid rgba(255,255,255,0.35)",
-    backgroundColor: "rgba(0,0,0,0.5)",
-    color: "white",
-    cursor: "pointer",
-    padding: 0,
-    backdropFilter: "blur(4px)",
   },
   gridArea: {
     width: "100%",

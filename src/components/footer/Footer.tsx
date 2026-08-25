@@ -1,21 +1,23 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { CSSProperties } from "react";
-import { VENUES, directionsUrl } from "../../data/venues";
+import { BUS_NOTE, VENUES } from "../../data/venues";
+import { useEscapeKey } from "../../hooks/useEscapeKey";
+import VenueBlock from "../venues/VenueBlock";
+import {
+  MONO_FONT,
+  busNote,
+  overlayBackdrop,
+  textSectionWrapper,
+  venueGrid,
+} from "../../sharedStyles";
 
 // Footer: 4 blocks. The first shows the wedding brand/location/date; the other
 // 3 repeat the venue info from the "Paradas" section.
 const Footer = () => {
   const [faqOpen, setFaqOpen] = useState(false);
+  const closeFaq = useCallback(() => setFaqOpen(false), []);
 
-  // Close the popup with Escape.
-  useEffect(() => {
-    if (!faqOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFaqOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [faqOpen]);
+  useEscapeKey(faqOpen, closeFaq);
 
   return (
     <footer style={styles.wrapper}>
@@ -40,55 +42,16 @@ const Footer = () => {
         </div>
 
         {VENUES.map((v) => (
-          <div key={v.key} style={styles.block}>
-            {v.time && (
-              <div style={styles.time}>
-                <strong>Hora: </strong>
-                {v.time}
-              </div>
-            )}
-            <div style={styles.name}>{v.name}</div>
-            <div style={styles.address}>{v.address}</div>
-            {v.description && <p style={styles.text}>{v.description}</p>}
-            {v.phone && (
-              <a
-                style={styles.link}
-                href={`tel:${v.phone.replace(/\s+/g, "")}`}
-              >
-                {v.phone}
-              </a>
-            )}
-            {v.website && (
-              <a
-                style={styles.link}
-                href={v.website}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Web
-              </a>
-            )}
-            <a
-              style={styles.link}
-              href={directionsUrl(v.address)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Cómo llegar
-            </a>
-          </div>
+          <VenueBlock key={v.key} venue={v} />
         ))}
       </div>
 
-      <div style={styles.busNote}>
-        La vuelta del autobús será a las 6:30 aproximadamente. Realiza las
-        mismas paradas que en la ida.
-      </div>
+      <div style={styles.busNote}>{BUS_NOTE}</div>
 
       {faqOpen && (
         <div
           style={styles.modalOverlay}
-          onClick={() => setFaqOpen(false)}
+          onClick={closeFaq}
           role="dialog"
           aria-modal="true"
         >
@@ -98,7 +61,7 @@ const Footer = () => {
             <button
               type="button"
               style={styles.modalClose}
-              onClick={() => setFaqOpen(false)}
+              onClick={closeFaq}
               aria-label="Cerrar"
             >
               ✕
@@ -112,21 +75,11 @@ const Footer = () => {
 
 const styles: Record<string, CSSProperties> = {
   wrapper: {
-    width: "100%",
-    boxSizing: "border-box",
-    backgroundColor: "black",
-    color: "white",
-    fontFamily: "Roboto Mono, monospace",
-    padding: "60px 30px",
+    ...textSectionWrapper,
     // extra breathing room above and below the footer
     margin: "30px 0",
   },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: "24px",
-    alignItems: "stretch",
-  },
+  grid: venueGrid,
   brandBlock: {
     // centred vertically within the block, left-aligned content
     display: "flex",
@@ -168,17 +121,9 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 300,
     lineHeight: 1.3,
   },
-  block: {
-    boxSizing: "border-box",
-    display: "flex",
-    flexDirection: "column",
-    gap: "8px",
-    fontSize: "0.9rem",
-    lineHeight: 1.4,
-  },
-  // Same font size as the venue names (styles.name) but weight 500.
+  // Same font size as the venue names but weight 500.
   faqButton: {
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "1.05rem",
     fontWeight: 500,
     color: "white",
@@ -188,16 +133,7 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     width: "fit-content",
   },
-  modalOverlay: {
-    position: "fixed",
-    inset: 0,
-    zIndex: 1000,
-    background: "rgba(0,0,0,0.9)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "24px",
-  },
+  modalOverlay: overlayBackdrop,
   modal: {
     position: "relative",
     backgroundColor: "black",
@@ -207,7 +143,7 @@ const styles: Record<string, CSSProperties> = {
     display: "flex",
     flexDirection: "column",
     gap: "12px",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     color: "white",
     maxWidth: "90vw",
     boxSizing: "border-box",
@@ -238,36 +174,7 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     padding: 0,
   },
-  time: {
-    fontSize: "1rem",
-  },
-  name: {
-    fontWeight: 700,
-    fontSize: "1.05rem",
-  },
-  address: {
-    color: "#7c7c7c",
-  },
-  text: {
-    margin: 0,
-    color: "#cfcfcf",
-  },
-  link: {
-    color: "#4a90e2",
-    textDecoration: "none",
-    fontWeight: 700,
-    width: "fit-content",
-  },
-  // Full-width note below the blocks; same font treatment as the venue names.
-  busNote: {
-    width: "100%",
-    boxSizing: "border-box",
-    marginTop: "40px",
-    textAlign: "center",
-    fontWeight: 700,
-    fontSize: "1.05rem",
-    lineHeight: 1.4,
-  },
+  busNote,
 };
 
 export default Footer;

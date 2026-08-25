@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
-import { API_BASE } from "../gallery/api";
+import {
+  UnauthorizedError,
+  fetchAdminPhotos,
+  resolvePhoto,
+} from "../gallery/api";
 import type { Photo, PhotoState } from "../gallery/api";
 import BackToHome from "../nav/BackToHome";
 import { resetGalleryRotation } from "../gallery/galleryRotation";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
+import { MONO_FONT } from "../../sharedStyles";
 
 const TOKEN_KEY = "wedding_admin_token";
 
@@ -37,23 +42,10 @@ const AdminPage = () => {
     setLoading(true);
     setAuthError(false);
     try {
-      const res = await fetch(`${API_BASE}/gallery/admin-pending`, {
-        headers: { "x-admin-token": tok },
-      });
-      if (res.status === 401) {
-        setAuthError(true);
-        setItems([]);
-        return false;
-      }
-      const data = await res.json();
-      const list = Array.isArray(data.items)
-        ? data.items
-        : Array.isArray(data.pending)
-          ? data.pending
-          : [];
-      setItems(list);
+      setItems(await fetchAdminPhotos(tok));
       return true;
-    } catch {
+    } catch (err) {
+      if (err instanceof UnauthorizedError) setItems([]);
       setAuthError(true);
       return false;
     } finally {
@@ -79,18 +71,9 @@ const AdminPage = () => {
   const resolve = async (key: string, action: "approve" | "reject") => {
     setBusy((b) => ({ ...b, [key]: true }));
     try {
-      const res = await fetch(`${API_BASE}/gallery/admin-${action}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-token": token,
-        },
-        body: JSON.stringify({ key }),
-      });
-      if (res.ok) {
-        // refetch so the item reappears in its new state (e.g. approved)
-        void fetchPending(token);
-      }
+      await resolvePhoto(token, key, action);
+      // refetch so the item reappears in its new state (e.g. approved)
+      void fetchPending(token);
     } catch {
       // leave it in the list on failure
     } finally {
@@ -248,7 +231,7 @@ const styles: Record<string, CSSProperties> = {
     minHeight: "100vh",
     background: "#0b0b0b",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     padding: "24px",
     boxSizing: "border-box",
   },
@@ -301,7 +284,7 @@ const styles: Record<string, CSSProperties> = {
     border: "none",
     background: "#2e7d32",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontWeight: 500,
     cursor: "pointer",
   },
@@ -311,7 +294,7 @@ const styles: Record<string, CSSProperties> = {
     border: "none",
     background: "#7d2e2e",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontWeight: 500,
     cursor: "pointer",
   },
@@ -331,7 +314,7 @@ const styles: Record<string, CSSProperties> = {
     flexDirection: "column",
     gap: "12px",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
   },
   gateTitle: { fontSize: "1.2rem", fontWeight: 700, margin: 0 },
   tokenInput: {
@@ -340,7 +323,7 @@ const styles: Record<string, CSSProperties> = {
     border: "1px solid rgba(255,255,255,0.25)",
     background: "#161616",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "0.9rem",
   },
   primaryBtn: {
@@ -349,7 +332,7 @@ const styles: Record<string, CSSProperties> = {
     border: "none",
     background: "white",
     color: "black",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontWeight: 700,
     cursor: "pointer",
   },
@@ -359,7 +342,7 @@ const styles: Record<string, CSSProperties> = {
     border: "1px solid rgba(255,255,255,0.25)",
     background: "transparent",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "0.8rem",
     cursor: "pointer",
   },

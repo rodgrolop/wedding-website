@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { API_BASE } from "./api";
+import { fetchPhotos } from "./api";
 import type { Photo } from "./api";
 import { SEEN_KEY, FEATURED_KEY, loadSet, saveSet } from "./galleryRotation";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
+import { useOnScreen } from "../../hooks/useOnScreen";
+import { shuffle } from "../../utils/shuffle";
+import { MONO_FONT } from "../../sharedStyles";
+import Lightbox from "../common/Lightbox";
 
 const POLL_MS = 15000;
 
@@ -29,15 +33,6 @@ const GRID = {
 } as const;
 
 type Selection = { featured: Photo | null; smalls: Photo[] };
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 // Crossfades between images when `src` changes so poll refreshes swap smoothly
 // instead of blinking. Each new src is stacked on top at opacity 0, faded in
@@ -138,9 +133,11 @@ const PhotoGrid = () => {
   const [loaded, setLoaded] = useState(false);
   const [hasPhotos, setHasPhotos] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
-  const [active, setActive] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  // Only poll while the mosaic is on screen, so scrolling the gallery out of
+  // view stops network requests.
+  const active = useOnScreen(rootRef);
   const mounted = useRef(true);
   const seenRef = useRef<Set<string>>(loadSet(SEEN_KEY));
   const featuredRef = useRef<Set<string>>(loadSet(FEATURED_KEY));
@@ -180,14 +177,13 @@ const PhotoGrid = () => {
     [smallCount],
   );
 
-  const fetchPhotos = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/gallery/photos`);
-      const data = await res.json();
-      if (mounted.current && Array.isArray(data.photos)) {
-        lastPhotos.current = data.photos;
-        setHasPhotos(data.photos.length > 0);
-        select(data.photos);
+      const photos = await fetchPhotos();
+      if (mounted.current) {
+        lastPhotos.current = photos;
+        setHasPhotos(photos.length > 0);
+        select(photos);
       }
     } catch {
       // keep whatever we have on transient errors
@@ -196,52 +192,30 @@ const PhotoGrid = () => {
     }
   }, [select]);
 
-  // Only poll while the mosaic is on screen: an IntersectionObserver flips
-  // `active`, so scrolling the gallery out of view stops network requests.
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => setActive(entry.isIntersecting),
-      { threshold: 0 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
   useEffect(() => {
     mounted.current = true;
     if (!active) return () => undefined;
-    // False positive: fetchPhotos is async, so its setState calls run AFTER the
+    // False positive: refresh is async, so its setState calls run AFTER the
     // awaited fetch (a later microtask), never synchronously in this effect body,
     // so no cascading render occurs.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchPhotos();
-    const id = window.setInterval(fetchPhotos, POLL_MS);
+    refresh();
+    const id = window.setInterval(refresh, POLL_MS);
     const onVisible = () => {
-      if (document.visibilityState === "visible") fetchPhotos();
+      if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [active, fetchPhotos]);
+  }, [active, refresh]);
 
   useEffect(() => {
     return () => {
       mounted.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightbox(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox]);
 
   // React to a reset triggered from another tab (e.g. /admin) in the same
   // browser: reload the (now-cleared) sets and re-pick from the current photos.
@@ -323,14 +297,11 @@ const PhotoGrid = () => {
       )}
 
       {lightbox && (
-        <div
-          style={styles.lightbox}
-          onClick={() => setLightbox(null)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <img src={lightbox} alt="" style={styles.lightboxImg} />
-        </div>
+        <Lightbox
+          src={lightbox}
+          onClose={() => setLightbox(null)}
+          imageStyle={styles.lightboxImg}
+        />
       )}
     </div>
   );
@@ -385,26 +356,12 @@ const styles: Record<string, CSSProperties> = {
   },
   empty: {
     color: "rgba(255,255,255,0.6)",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "0.85rem",
     textAlign: "center",
     padding: "40px 16px",
   },
-  lightbox: {
-    position: "fixed",
-    inset: 0,
-    zIndex: 1000,
-    background: "rgba(0,0,0,0.9)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "24px",
-    cursor: "zoom-out",
-  },
   lightboxImg: {
-    maxWidth: "100%",
-    maxHeight: "100%",
-    objectFit: "contain",
     borderRadius: "6px",
   },
 };
