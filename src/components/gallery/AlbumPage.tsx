@@ -30,13 +30,15 @@ const AlbumPage = () => {
     (async () => {
       try {
         const res = await fetch(`${API_BASE}/gallery/photos`);
+        if (!res.ok) throw new Error(`photos responded ${res.status}`);
         const data = await res.json();
         const list: Photo[] = Array.isArray(data.photos) ? data.photos : [];
         list.sort(
           (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
         );
         if (!cancelled) setPhotos(list);
-      } catch {
+      } catch (err) {
+        console.error("Failed to load the album", err);
         if (!cancelled) setError(true);
       } finally {
         if (!cancelled) setLoading(false);

@@ -112,7 +112,10 @@ const PhotoUpload = () => {
     async (file: File, id: string) => {
       try {
         update(id, "resizing");
-        const blob = await resizeImage(file).catch(() => file);
+        const blob = await resizeImage(file).catch((err: unknown) => {
+          console.warn("Resize failed, uploading the original file", err);
+          return file;
+        });
         const contentType = "image/jpeg";
 
         update(id, "uploading");
@@ -121,7 +124,9 @@ const PhotoUpload = () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ contentType, ext: "jpg" }),
         });
-        if (!signRes.ok) throw new Error("sign-upload");
+        if (!signRes.ok) {
+          throw new Error(`sign-upload responded ${signRes.status}`);
+        }
         const { uploadUrl, key } = await signRes.json();
 
         const putRes = await fetch(uploadUrl, {
@@ -129,7 +134,9 @@ const PhotoUpload = () => {
           headers: { "Content-Type": contentType },
           body: blob,
         });
-        if (!putRes.ok) throw new Error("put");
+        if (!putRes.ok) {
+          throw new Error(`upload PUT responded ${putRes.status}`);
+        }
 
         update(id, "moderating");
         const modRes = await fetch(`${API_BASE}/gallery/moderate`, {
@@ -137,7 +144,18 @@ const PhotoUpload = () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ key }),
         });
-        const mod = await modRes.json().catch(() => ({}));
+        // The photo is already stored at this point, so a moderation failure is
+        // NOT an upload error: it lands in the manual queue instead of telling
+        // the guest their photo was lost.
+        if (!modRes.ok) {
+          console.warn(`Moderation responded ${modRes.status} for ${key}`);
+          update(id, "manual");
+          return;
+        }
+        const mod = await modRes.json().catch((err: unknown) => {
+          console.warn("Unreadable moderation response", err);
+          return {} as { decision?: string };
+        });
         const decision = mod.decision;
         update(
           id,
@@ -147,7 +165,8 @@ const PhotoUpload = () => {
               ? "rejected"
               : "manual",
         );
-      } catch {
+      } catch (err) {
+        console.error("Photo upload failed", err);
         update(id, "error");
       }
     },

@@ -5,6 +5,7 @@ import type { Photo, PhotoState } from "../gallery/api";
 import BackToHome from "../nav/BackToHome";
 import { resetGalleryRotation } from "../gallery/galleryRotation";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
+import { readStored, removeStored, writeStored } from "../../lib/storage";
 
 const TOKEN_KEY = "wedding_admin_token";
 
@@ -23,19 +24,23 @@ const STATE_COLOR: Record<PhotoState, string> = {
 const stateOf = (p: Photo): PhotoState => p.state ?? "pending";
 
 const AdminPage = () => {
-  const [token, setToken] = useState<string>(
-    () => localStorage.getItem(TOKEN_KEY) || "",
-  );
+  const [token, setToken] = useState<string>(() => readStored(TOKEN_KEY) || "");
   const [input, setInput] = useState("");
   const [items, setItems] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState(false);
+  // Anything that is NOT a rejected token (network down, 5xx, malformed body)
+  // gets its own message: telling a moderator "wrong token" when the API is
+  // unreachable sends them chasing the wrong problem.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const isMobile = useBreakpoint() === "mobile";
 
   const fetchPending = useCallback(async (tok: string) => {
     setLoading(true);
     setAuthError(false);
+    setLoadError(null);
     try {
       const res = await fetch(`${API_BASE}/gallery/admin-pending`, {
         headers: { "x-admin-token": tok },
@@ -45,6 +50,9 @@ const AdminPage = () => {
         setItems([]);
         return false;
       }
+      if (!res.ok) {
+        throw new Error(`admin-pending responded ${res.status}`);
+      }
       const data = await res.json();
       const list = Array.isArray(data.items)
         ? data.items
@@ -53,8 +61,9 @@ const AdminPage = () => {
           : [];
       setItems(list);
       return true;
-    } catch {
-      setAuthError(true);
+    } catch (err) {
+      console.error("Failed to load the moderation queue", err);
+      setLoadError("No se pudo cargar la cola de moderación.");
       return false;
     } finally {
       setLoading(false);
@@ -71,13 +80,14 @@ const AdminPage = () => {
   const submitToken = async () => {
     const ok = await fetchPending(input.trim());
     if (ok) {
-      localStorage.setItem(TOKEN_KEY, input.trim());
+      writeStored(TOKEN_KEY, input.trim());
       setToken(input.trim());
     }
   };
 
   const resolve = async (key: string, action: "approve" | "reject") => {
     setBusy((b) => ({ ...b, [key]: true }));
+    setActionError(null);
     try {
       const res = await fetch(`${API_BASE}/gallery/admin-${action}`, {
         method: "POST",
@@ -87,22 +97,35 @@ const AdminPage = () => {
         },
         body: JSON.stringify({ key }),
       });
-      if (res.ok) {
-        // refetch so the item reappears in its new state (e.g. approved)
-        void fetchPending(token);
+      if (res.status === 401) {
+        setAuthError(true);
+        return;
       }
-    } catch {
-      // leave it in the list on failure
+      if (!res.ok) {
+        throw new Error(`admin-${action} responded ${res.status}`);
+      }
+      // refetch so the item reappears in its new state (e.g. approved)
+      await fetchPending(token);
+    } catch (err) {
+      // the item stays in the list; say so instead of looking like a no-op
+      console.error(`Failed to ${action} ${key}`, err);
+      setActionError(
+        action === "approve"
+          ? "No se pudo aprobar la foto. Inténtalo de nuevo."
+          : "No se pudo rechazar la foto. Inténtalo de nuevo.",
+      );
     } finally {
       setBusy((b) => ({ ...b, [key]: false }));
     }
   };
 
   const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
+    removeStored(TOKEN_KEY);
     setToken("");
     setInput("");
     setItems([]);
+    setActionError(null);
+    setLoadError(null);
   };
 
   // --- token gate ---
@@ -114,6 +137,7 @@ const AdminPage = () => {
           {authError && (
             <p style={styles.error}>Token incorrecto. Inténtalo de nuevo.</p>
           )}
+          {loadError && <p style={styles.error}>{loadError}</p>}
           <input
             type="password"
             placeholder="Admin token"
@@ -178,7 +202,9 @@ const AdminPage = () => {
       </div>
 
       {loading && <p style={styles.muted}>Cargando…</p>}
-      {!loading && items.length === 0 && (
+      {loadError && <p style={styles.error}>{loadError}</p>}
+      {actionError && <p style={styles.error}>{actionError}</p>}
+      {!loading && !loadError && items.length === 0 && (
         <p style={styles.muted}>No hay fotos todavía.</p>
       )}
 

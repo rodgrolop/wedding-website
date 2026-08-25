@@ -200,12 +200,15 @@ export class AudioEngine {
     if (playPromise) {
       try {
         await playPromise;
-      } catch {
+      } catch (err) {
         // Blocked despite the gesture: retry once the context is running.
+        console.warn("Playback blocked; retrying after context resume", err);
         try {
           await this.audioEl?.play();
-        } catch {
-          /* ignored: will retry on next gesture */
+        } catch (retryErr) {
+          // Not fatal (the visuals keep running) but it must be visible: this is
+          // why the song can stay silent until the next gesture.
+          console.warn("Playback still blocked after retry", retryErr);
         }
       }
     }
@@ -272,8 +275,11 @@ export class AudioEngine {
     if (this.started) {
       try {
         await this.audioEl.play();
-      } catch {
-        /* ignored: will play on next resume() */
+      } catch (err) {
+        console.warn(
+          "Could not play the next track; will retry on resume",
+          err,
+        );
       }
     }
   }
@@ -292,7 +298,9 @@ export class AudioEngine {
       el.addEventListener("ended", () => {
         this.playlistIndex = (this.playlistIndex + 1) % this.files.length;
         el.src = this.files[this.playlistIndex];
-        void el.play().catch(() => {});
+        el.play().catch((err: unknown) => {
+          console.warn("Could not advance the playlist", err);
+        });
       });
     }
 
@@ -309,8 +317,8 @@ export class AudioEngine {
     if (this.started) {
       try {
         await el.play();
-      } catch {
-        /* ignored: will play on next resume() */
+      } catch (err) {
+        console.warn("Could not start playback; will retry on resume", err);
       }
     }
   }
@@ -428,7 +436,9 @@ export class AudioEngine {
   dispose() {
     this.teardownSources();
     this.analyser?.disconnect();
-    void this.ctx?.close();
+    this.ctx?.close().catch((err: unknown) => {
+      console.warn("Could not close the audio context", err);
+    });
     this.ctx = null;
     this.analyser = null;
   }

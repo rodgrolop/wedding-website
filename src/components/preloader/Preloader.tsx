@@ -59,8 +59,8 @@ const Preloader = ({ ready, onEnter, onExited }: PreloaderProps) => {
     // error abort the reveal -> the fade/animation must always proceed.
     try {
       onEnter();
-    } catch {
-      /* audio failed to start; still enter the experience */
+    } catch (err) {
+      console.error("Entry handler failed; entering anyway", err);
     }
     setLeaving(true);
     // Fallback in case transitionend never fires (iOS Safari). The fade is

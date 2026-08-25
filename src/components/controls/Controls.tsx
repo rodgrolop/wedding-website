@@ -31,29 +31,21 @@ const Controls = ({ audio }: ControlsProps) => {
     writeMuted(m);
   };
 
-  const toggleMic = async () => {
-    if (mode === "mic") {
-      await audio.setMode("files");
-      persistMode("files");
-    } else {
-      try {
-        await audio.setMode("mic");
-        persistMode("mic");
-      } catch {
-        /* permission denied: keep current mode */
-      }
+  // Only persist the new mode once the engine actually switched, and never let a
+  // rejection escape into an unhandled promise from the click handler.
+  const switchMode = async (next: AudioMode) => {
+    try {
+      await audio.setMode(next);
+      persistMode(next);
+    } catch (err) {
+      // e.g. mic permission denied: keep the current mode
+      console.warn(`Could not switch audio mode to "${next}"`, err);
     }
   };
 
-  const toggleStatic = async () => {
-    if (mode === "time") {
-      await audio.setMode("files");
-      persistMode("files");
-    } else {
-      await audio.setMode("time");
-      persistMode("time");
-    }
-  };
+  const toggleMic = () => switchMode(mode === "mic" ? "files" : "mic");
+
+  const toggleStatic = () => switchMode(mode === "time" ? "files" : "time");
 
   const toggleMute = () => {
     const next = !muted;
@@ -111,7 +103,11 @@ const Controls = ({ audio }: ControlsProps) => {
       {showNext && (
         <button
           type="button"
-          onClick={() => void audio.next()}
+          onClick={() => {
+            audio.next().catch((err: unknown) => {
+              console.warn("Could not skip to the next track", err);
+            });
+          }}
           aria-label={nextLabel}
           title={nextLabel}
           style={styles.btn}

@@ -183,14 +183,20 @@ const PhotoGrid = () => {
   const fetchPhotos = useCallback(async () => {
     try {
       const res = await fetch(`${API_BASE}/gallery/photos`);
+      if (!res.ok) throw new Error(`photos responded ${res.status}`);
       const data = await res.json();
-      if (mounted.current && Array.isArray(data.photos)) {
+      if (!Array.isArray(data.photos)) {
+        throw new Error("photos response has no `photos` array");
+      }
+      if (mounted.current) {
         lastPhotos.current = data.photos;
         setHasPhotos(data.photos.length > 0);
         select(data.photos);
       }
-    } catch {
-      // keep whatever we have on transient errors
+    } catch (err) {
+      // Keep whatever is on screen (this polls, so a transient failure fixes
+      // itself on the next tick), but never fail invisibly.
+      console.warn("Gallery refresh failed", err);
     } finally {
       if (mounted.current) setLoaded(true);
     }

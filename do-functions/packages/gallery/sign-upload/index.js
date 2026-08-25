@@ -22,6 +22,22 @@ const s3 = new S3Client({
   },
 });
 
+// A throw out of `main` is returned by the platform as a bare 500 WITHOUT the
+// CORS headers, so the browser only ever sees an opaque network error. Every
+// response - including failures - goes through here instead.
+const json = (status, obj) => ({
+  statusCode: status,
+  headers: { ...cors(), "Content-Type": "application/json" },
+  body: JSON.stringify(obj),
+});
+
+const REQUIRED_ENV = [
+  "SPACES_BUCKET",
+  "SPACES_ENDPOINT",
+  "SPACES_KEY",
+  "SPACES_SECRET",
+];
+
 // Web functions receive JSON fields directly on args; fall back to __ow_body.
 function readBody(args) {
   if (args.contentType || args.ext) return args;
@@ -31,7 +47,8 @@ function readBody(args) {
     } catch {
       try {
         return JSON.parse(args.__ow_body);
-      } catch {
+      } catch (err) {
+        console.warn("sign-upload: unparsable request body", err);
         return {};
       }
     }
@@ -40,34 +57,38 @@ function readBody(args) {
 }
 
 exports.main = async (args) => {
-  if ((args.__ow_method || "").toLowerCase() === "options") {
-    return { statusCode: 204, headers: cors(), body: "" };
-  }
-  const { contentType, ext } = readBody(args);
-  if (!contentType || !String(contentType).startsWith("image/")) {
-    return {
-      statusCode: 400,
-      headers: { ...cors(), "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "Solo se permiten imágenes" }),
-    };
-  }
-  const safeExt =
-    (ext || String(contentType).split("/")[1] || "jpg")
-      .replace(/[^a-z0-9]/gi, "")
-      .slice(0, 5) || "jpg";
-  const key = `pending/${crypto.randomUUID()}.${safeExt}`;
+  try {
+    if ((args.__ow_method || "").toLowerCase() === "options") {
+      return { statusCode: 204, headers: cors(), body: "" };
+    }
 
-  const cmd = new PutObjectCommand({
-    Bucket: process.env.SPACES_BUCKET,
-    Key: key,
-    ContentType: contentType,
-    ACL: "private",
-  });
-  const uploadUrl = await getSignedUrl(s3, cmd, { expiresIn: 300 });
+    const missing = REQUIRED_ENV.filter((name) => !process.env[name]);
+    if (missing.length) {
+      console.error("sign-upload misconfigured, missing env:", missing);
+      return json(500, { error: "Configuración del servidor incompleta" });
+    }
 
-  return {
-    statusCode: 200,
-    headers: { ...cors(), "Content-Type": "application/json" },
-    body: JSON.stringify({ uploadUrl, key }),
-  };
+    const { contentType, ext } = readBody(args);
+    if (!contentType || !String(contentType).startsWith("image/")) {
+      return json(400, { error: "Solo se permiten imágenes" });
+    }
+    const safeExt =
+      (ext || String(contentType).split("/")[1] || "jpg")
+        .replace(/[^a-z0-9]/gi, "")
+        .slice(0, 5) || "jpg";
+    const key = `pending/${crypto.randomUUID()}.${safeExt}`;
+
+    const cmd = new PutObjectCommand({
+      Bucket: process.env.SPACES_BUCKET,
+      Key: key,
+      ContentType: contentType,
+      ACL: "private",
+    });
+    const uploadUrl = await getSignedUrl(s3, cmd, { expiresIn: 300 });
+
+    return json(200, { uploadUrl, key });
+  } catch (err) {
+    console.error("sign-upload failed", err);
+    return json(500, { error: "No se pudo preparar la subida" });
+  }
 };
