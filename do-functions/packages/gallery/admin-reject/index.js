@@ -20,6 +20,22 @@ const s3 = new S3Client({
   },
 });
 
+// A throw out of `main` is returned by the platform as a bare 500 WITHOUT the
+// CORS headers, so the browser only ever sees an opaque network error. Every
+// response - including failures - goes through here instead.
+const json = (status, obj) => ({
+  statusCode: status,
+  headers: { ...cors(), "Content-Type": "application/json" },
+  body: JSON.stringify(obj),
+});
+
+const REQUIRED_ENV = [
+  "SPACES_BUCKET",
+  "SPACES_ENDPOINT",
+  "SPACES_KEY",
+  "SPACES_SECRET",
+];
+
 function authed(args) {
   const h = args.__ow_headers || {};
   return (
@@ -35,7 +51,8 @@ function readBody(args) {
     } catch {
       try {
         return JSON.parse(args.__ow_body);
-      } catch {
+      } catch (err) {
+        console.warn("admin-reject: unparsable request body", err);
         return {};
       }
     }
@@ -44,32 +61,31 @@ function readBody(args) {
 }
 
 exports.main = async (args) => {
-  if ((args.__ow_method || "").toLowerCase() === "options") {
-    return { statusCode: 204, headers: cors(), body: "" };
-  }
-  if (!authed(args)) {
-    return {
-      statusCode: 401,
-      headers: { ...cors(), "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "No autorizado" }),
-    };
-  }
+  try {
+    if ((args.__ow_method || "").toLowerCase() === "options") {
+      return { statusCode: 204, headers: cors(), body: "" };
+    }
+    if (!authed(args)) {
+      return json(401, { error: "No autorizado" });
+    }
 
-  const { key } = readBody(args);
-  if (!key || !/^(pending|rejected|approved)\//.test(String(key))) {
-    return {
-      statusCode: 400,
-      headers: { ...cors(), "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "key inválida" }),
-    };
-  }
-  await s3.send(
-    new DeleteObjectCommand({ Bucket: process.env.SPACES_BUCKET, Key: key }),
-  );
+    const missing = REQUIRED_ENV.filter((name) => !process.env[name]);
+    if (missing.length) {
+      console.error("admin-reject misconfigured, missing env:", missing);
+      return json(500, { error: "Configuración del servidor incompleta" });
+    }
 
-  return {
-    statusCode: 200,
-    headers: { ...cors(), "Content-Type": "application/json" },
-    body: JSON.stringify({ rejected: key }),
-  };
+    const { key } = readBody(args);
+    if (!key || !/^(pending|rejected|approved)\//.test(String(key))) {
+      return json(400, { error: "key inválida" });
+    }
+    await s3.send(
+      new DeleteObjectCommand({ Bucket: process.env.SPACES_BUCKET, Key: key }),
+    );
+
+    return json(200, { rejected: key });
+  } catch (err) {
+    console.error("admin-reject failed", err);
+    return json(500, { error: "No se pudo eliminar la foto" });
+  }
 };

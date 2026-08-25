@@ -12,6 +12,7 @@ import { darkMapStyle } from "./mapStyle";
 import { VENUES, directionsUrl } from "../../data/venues";
 import type { Venue } from "../../data/venues";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
+import { readStoredJson, writeStoredJson } from "../../lib/storage";
 
 // Hardcoded on purpose: the key is restricted by HTTP referrer to the site's
 // published URL, so exposing it in the client bundle is acceptable here.
@@ -43,9 +44,9 @@ const VenueMarkers = ({ venues }: { venues: Venue[] }) => {
       const resolved: Record<string, LatLng> = {};
       for (const v of venues) {
         const cacheKey = `geo:${v.address}`;
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          resolved[v.key] = JSON.parse(cached) as LatLng;
+        const cached = readStoredJson<LatLng>(cacheKey);
+        if (cached && typeof cached.lat === "number") {
+          resolved[v.key] = cached;
           continue;
         }
         try {
@@ -54,14 +55,20 @@ const VenueMarkers = ({ venues }: { venues: Venue[] }) => {
           if (loc) {
             const pos = { lat: loc.lat(), lng: loc.lng() };
             resolved[v.key] = pos;
-            localStorage.setItem(cacheKey, JSON.stringify(pos));
+            writeStoredJson(cacheKey, pos);
+          } else {
+            console.warn("Geocoding returned no result for", v.address);
           }
         } catch (err) {
           console.warn("Geocoding failed for", v.address, err);
         }
       }
       if (!cancelled) setPositions(resolved);
-    })();
+    })().catch((err: unknown) => {
+      // The loop above handles per-venue failures; this catches anything else so
+      // the effect can't die with an unhandled rejection and no markers.
+      console.error("Venue geocoding aborted", err);
+    });
 
     return () => {
       cancelled = true;

@@ -55,7 +55,9 @@ export function useAudioEngine(
   // only ever starts from an explicit resume() on the entry click, so nothing
   // plays automatically when loading finishes.
   useEffect(() => {
-    void engine.setMode(mode, { files });
+    engine.setMode(mode, { files }).catch((err: unknown) => {
+      console.error("Could not initialise the audio graph", err);
+    });
     return () => engine.dispose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine]);

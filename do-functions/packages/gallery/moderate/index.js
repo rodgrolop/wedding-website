@@ -38,7 +38,8 @@ function readBody(args) {
     } catch {
       try {
         return JSON.parse(args.__ow_body);
-      } catch {
+      } catch (err) {
+        console.warn("moderate: unparsable request body", err);
         return {};
       }
     }
@@ -53,13 +54,26 @@ function maxClasses(obj) {
   return nums.length ? Math.max(...nums) : 0;
 }
 
-async function json(status, obj) {
+// A throw out of `main` is returned by the platform as a bare 500 WITHOUT the
+// CORS headers, so the browser only ever sees an opaque network error. Every
+// response - including failures - goes through here instead.
+function json(status, obj) {
   return {
     statusCode: status,
     headers: { ...cors(), "Content-Type": "application/json" },
     body: JSON.stringify(obj),
   };
 }
+
+const REQUIRED_ENV = [
+  "SPACES_BUCKET",
+  "SPACES_ENDPOINT",
+  "SPACES_KEY",
+  "SPACES_SECRET",
+  "CDN_BASE",
+  "SIGHTENGINE_USER",
+  "SIGHTENGINE_SECRET",
+];
 
 async function moveTo(bucket, key, destPrefix, publicRead) {
   const dest = key.replace(/^pending\//, destPrefix);
@@ -76,7 +90,7 @@ async function moveTo(bucket, key, destPrefix, publicRead) {
   return dest;
 }
 
-exports.main = async (args) => {
+async function handle(args) {
   if ((args.__ow_method || "").toLowerCase() === "options") {
     return { statusCode: 204, headers: cors(), body: "" };
   }
@@ -87,12 +101,25 @@ exports.main = async (args) => {
   }
   const bucket = process.env.SPACES_BUCKET;
 
+  const missing = REQUIRED_ENV.filter((name) => !process.env[name]);
+  if (missing.length) {
+    console.error("moderate misconfigured, missing env:", missing);
+    return json(200, { decision: "manual", reason: "moderation_unconfigured" });
+  }
+
   // temporary public URL so Sightengine can fetch the private pending object
-  const imageUrl = await getSignedUrl(
-    s3,
-    new GetObjectCommand({ Bucket: bucket, Key: key }),
-    { expiresIn: 300 },
-  );
+  let imageUrl;
+  try {
+    imageUrl = await getSignedUrl(
+      s3,
+      new GetObjectCommand({ Bucket: bucket, Key: key }),
+      { expiresIn: 300 },
+    );
+  } catch (err) {
+    // The photo is uploaded; it just can't be checked -> manual queue.
+    console.error(`moderate: could not presign ${key}`, err);
+    return json(200, { decision: "manual", reason: "presign_error" });
+  }
 
   const HIGH = parseFloat(process.env.MOD_HIGH || "0.8");
   const LOW = parseFloat(process.env.MOD_LOW || "0.4");
@@ -110,14 +137,21 @@ exports.main = async (args) => {
     const res = await fetch(
       `https://api.sightengine.com/1.0/check.json?${params.toString()}`,
     );
+    if (!res.ok) {
+      throw new Error(`Sightengine responded ${res.status}`);
+    }
     data = await res.json();
   } catch (err) {
     // moderation service unreachable: fail safe -> leave for manual review
+    console.error(`moderate: moderation call failed for ${key}`, err);
     return json(200, { decision: "manual", reason: "moderation_error" });
   }
 
   if (data.status !== "success") {
-    return json(200, { decision: "manual", reason: "moderation_failed", data });
+    // The provider payload can carry account/quota details, so it is logged
+    // server-side instead of being echoed to the guest's browser.
+    console.error(`moderate: moderation rejected the request for ${key}`, data);
+    return json(200, { decision: "manual", reason: "moderation_failed" });
   }
 
   // --- extract scores (defensive across model versions) ---
@@ -145,19 +179,42 @@ exports.main = async (args) => {
   const worst = Math.max(explicit, gore, weapon, offensive);
 
   // --- 3-way decision ---
+  // A failed move means the object is still in pending/, so the honest answer is
+  // "manual" (the admin queue) rather than a decision that was never applied.
   if (worst >= HIGH) {
-    const dest = await moveTo(bucket, key, "rejected/", false);
-    return json(200, { decision: "rejected", key: dest, scores });
+    try {
+      const dest = await moveTo(bucket, key, "rejected/", false);
+      return json(200, { decision: "rejected", key: dest, scores });
+    } catch (err) {
+      console.error(`moderate: could not move ${key} to rejected/`, err);
+      return json(200, { decision: "manual", reason: "move_error", scores });
+    }
   }
   if (worst < LOW && suggestive < SUGG) {
-    const dest = await moveTo(bucket, key, "approved/", true);
-    return json(200, {
-      decision: "approved",
-      key: dest,
-      url: `${process.env.CDN_BASE}/${dest}`,
-      scores,
-    });
+    try {
+      const dest = await moveTo(bucket, key, "approved/", true);
+      return json(200, {
+        decision: "approved",
+        key: dest,
+        url: `${process.env.CDN_BASE}/${dest}`,
+        scores,
+      });
+    } catch (err) {
+      console.error(`moderate: could not move ${key} to approved/`, err);
+      return json(200, { decision: "manual", reason: "move_error", scores });
+    }
   }
   // gray zone -> stays in pending/ for the human queue
   return json(200, { decision: "manual", scores });
+}
+
+exports.main = async (args) => {
+  try {
+    return await handle(args);
+  } catch (err) {
+    // Anything unexpected still leaves the object in pending/, so answer
+    // "manual" (with CORS headers) instead of an opaque platform 500.
+    console.error("moderate failed", err);
+    return json(200, { decision: "manual", reason: "internal_error" });
+  }
 };

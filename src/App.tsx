@@ -83,10 +83,14 @@ const App = () => {
     hasEnteredSession = true;
     audio.setMuted(readMuted());
     const mode = readMode();
-    void (async () => {
+    (async () => {
       if (mode !== "files") await audio.setMode(mode);
       await audio.resume();
-    })();
+    })().catch((err: unknown) => {
+      // The visuals keep running without audio, but a swallowed rejection here
+      // used to make a failed mic/context start look like nothing happened.
+      console.error("Audio start failed", err);
+    });
   };
 
   // When we skip the preloader on a return visit (App remounted after a route

@@ -58,8 +58,9 @@ const GalleryPage = () => {
       } else {
         await document.documentElement.requestFullscreen();
       }
-    } catch {
-      // fullscreen may be blocked (e.g. permissions); ignore silently
+    } catch (err) {
+      // fullscreen may be blocked (e.g. permissions): stay windowed
+      console.warn("Fullscreen toggle failed", err);
     }
   }, []);
 
