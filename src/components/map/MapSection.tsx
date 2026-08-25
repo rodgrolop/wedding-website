@@ -13,9 +13,10 @@ import { VENUES, directionsUrl } from "../../data/venues";
 import type { Venue } from "../../data/venues";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
 
-// Hardcoded on purpose: the key is restricted by HTTP referrer to the site's
-// published URL, so exposing it in the client bundle is acceptable here.
-const API_KEY = "AIzaSyAH9qHznnHqtZFsuABaSd12uj8NTMxPWb8";
+// Injected at build time (see .env.example). The key still ends up in the
+// client bundle, so it must be restricted by HTTP referrer and API in the
+// Google Cloud console.
+const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
 // fallback camera; the map auto-fits to the markers on load (see VenueMarkers).
 const DEFAULT_CENTER = { lat: 37.767, lng: -3.87 };
@@ -234,18 +235,20 @@ const MapSection = () => {
           isMobile ? styles.mapAreaMobile : { ...styles.mapArea, left: mapLeft }
         }
       >
-        <APIProvider apiKey={API_KEY}>
-          <Map
-            defaultCenter={DEFAULT_CENTER}
-            defaultZoom={DEFAULT_ZOOM}
-            gestureHandling="cooperative"
-            disableDefaultUI={false}
-            styles={darkMapStyle}
-            style={styles.map}
-          >
-            <VenueMarkers venues={VENUES} />
-          </Map>
-        </APIProvider>
+        {API_KEY ? (
+          <APIProvider apiKey={API_KEY}>
+            <Map
+              defaultCenter={DEFAULT_CENTER}
+              defaultZoom={DEFAULT_ZOOM}
+              gestureHandling="cooperative"
+              disableDefaultUI={false}
+              styles={darkMapStyle}
+              style={styles.map}
+            >
+              <VenueMarkers venues={VENUES} />
+            </Map>
+          </APIProvider>
+        ) : null}
       </div>
       {!isMobile && (
         <span ref={sideRef} style={styles.sideText}>

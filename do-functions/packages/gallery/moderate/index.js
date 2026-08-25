@@ -14,11 +14,31 @@ const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 //   - anything in between                                -> left in pending/ for MANUAL review
 // Rejected items are MOVED (not deleted) so a false positive can be recovered.
 
-const cors = () => ({
-  "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
-});
+// Only the configured site origin(s) may call this from a browser. When none is
+// configured no CORS header is sent at all (never a `*` wildcard).
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const cors = (args) => {
+  const headers = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+  const origin = (args && args.__ow_headers && args.__ow_headers.origin) || "";
+  const allowed = ALLOWED_ORIGINS.includes(origin)
+    ? origin
+    : ALLOWED_ORIGINS[0];
+  if (allowed) headers["Access-Control-Allow-Origin"] = allowed;
+  return headers;
+};
+
+// Exactly the shape sign-upload mints: `pending/<uuid>.<ext>`. Anything else is
+// rejected so this public endpoint cannot be pointed at arbitrary objects.
+const PENDING_KEY_RE =
+  /^pending\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5}$/;
 
 const s3 = new S3Client({
   region: process.env.SPACES_REGION || "us-east-1",
@@ -53,10 +73,10 @@ function maxClasses(obj) {
   return nums.length ? Math.max(...nums) : 0;
 }
 
-async function json(status, obj) {
+async function json(args, status, obj) {
   return {
     statusCode: status,
-    headers: { ...cors(), "Content-Type": "application/json" },
+    headers: { ...cors(args), "Content-Type": "application/json" },
     body: JSON.stringify(obj),
   };
 }
@@ -78,12 +98,12 @@ async function moveTo(bucket, key, destPrefix, publicRead) {
 
 exports.main = async (args) => {
   if ((args.__ow_method || "").toLowerCase() === "options") {
-    return { statusCode: 204, headers: cors(), body: "" };
+    return { statusCode: 204, headers: cors(args), body: "" };
   }
 
   const { key } = readBody(args);
-  if (!key || !String(key).startsWith("pending/")) {
-    return json(400, { error: "key inválida" });
+  if (!key || !PENDING_KEY_RE.test(String(key))) {
+    return json(args, 400, { error: "key inválida" });
   }
   const bucket = process.env.SPACES_BUCKET;
 
@@ -113,11 +133,16 @@ exports.main = async (args) => {
     data = await res.json();
   } catch (err) {
     // moderation service unreachable: fail safe -> leave for manual review
-    return json(200, { decision: "manual", reason: "moderation_error" });
+    return json(args, 200, { decision: "manual", reason: "moderation_error" });
   }
 
   if (data.status !== "success") {
-    return json(200, { decision: "manual", reason: "moderation_failed", data });
+    // the raw provider payload is not echoed back: it can carry account and
+    // request details that a guest browser has no business seeing
+    return json(args, 200, {
+      decision: "manual",
+      reason: "moderation_failed",
+    });
   }
 
   // --- extract scores (defensive across model versions) ---
@@ -147,11 +172,11 @@ exports.main = async (args) => {
   // --- 3-way decision ---
   if (worst >= HIGH) {
     const dest = await moveTo(bucket, key, "rejected/", false);
-    return json(200, { decision: "rejected", key: dest, scores });
+    return json(args, 200, { decision: "rejected", key: dest, scores });
   }
   if (worst < LOW && suggestive < SUGG) {
     const dest = await moveTo(bucket, key, "approved/", true);
-    return json(200, {
+    return json(args, 200, {
       decision: "approved",
       key: dest,
       url: `${process.env.CDN_BASE}/${dest}`,
@@ -159,5 +184,5 @@ exports.main = async (args) => {
     });
   }
   // gray zone -> stays in pending/ for the human queue
-  return json(200, { decision: "manual", scores });
+  return json(args, 200, { decision: "manual", scores });
 };

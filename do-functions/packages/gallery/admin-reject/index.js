@@ -1,14 +1,35 @@
+const crypto = require("crypto");
 const { S3Client, DeleteObjectCommand } = require("@aws-sdk/client-s3");
 
 // PROTECTED endpoint (x-admin-token header). Removes a photo from any state
 // (pending/, rejected/ or approved/) by deleting it permanently. Used both to
 // reject pending photos and to retire an already-approved one from the gallery.
 
-const cors = () => ({
-  "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-admin-token",
-});
+// Only the configured site origin(s) may call this from a browser. When none is
+// configured no CORS header is sent at all (never a `*` wildcard).
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const cors = (args) => {
+  const headers = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-admin-token",
+    Vary: "Origin",
+  };
+  const origin = (args && args.__ow_headers && args.__ow_headers.origin) || "";
+  const allowed = ALLOWED_ORIGINS.includes(origin)
+    ? origin
+    : ALLOWED_ORIGINS[0];
+  if (allowed) headers["Access-Control-Allow-Origin"] = allowed;
+  return headers;
+};
+
+// Exactly the shape sign-upload mints, under one of the three known prefixes.
+// Prevents this endpoint from being used to touch arbitrary objects.
+const KEY_RE =
+  /^(pending|rejected|approved)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5}$/;
 
 const s3 = new S3Client({
   region: process.env.SPACES_REGION || "us-east-1",
@@ -20,11 +41,16 @@ const s3 = new S3Client({
   },
 });
 
+// Constant-time comparison so the token cannot be recovered byte by byte from
+// response timings, and a short/placeholder token is treated as "unconfigured".
 function authed(args) {
-  const h = args.__ow_headers || {};
-  return (
-    process.env.ADMIN_TOKEN && h["x-admin-token"] === process.env.ADMIN_TOKEN
+  const expected = process.env.ADMIN_TOKEN || "";
+  if (expected.length < 24) return false;
+  const got = Buffer.from(
+    String((args.__ow_headers || {})["x-admin-token"] || ""),
   );
+  const want = Buffer.from(expected);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
 function readBody(args) {
@@ -45,21 +71,21 @@ function readBody(args) {
 
 exports.main = async (args) => {
   if ((args.__ow_method || "").toLowerCase() === "options") {
-    return { statusCode: 204, headers: cors(), body: "" };
+    return { statusCode: 204, headers: cors(args), body: "" };
   }
   if (!authed(args)) {
     return {
       statusCode: 401,
-      headers: { ...cors(), "Content-Type": "application/json" },
+      headers: { ...cors(args), "Content-Type": "application/json" },
       body: JSON.stringify({ error: "No autorizado" }),
     };
   }
 
   const { key } = readBody(args);
-  if (!key || !/^(pending|rejected|approved)\//.test(String(key))) {
+  if (!key || !KEY_RE.test(String(key))) {
     return {
       statusCode: 400,
-      headers: { ...cors(), "Content-Type": "application/json" },
+      headers: { ...cors(args), "Content-Type": "application/json" },
       body: JSON.stringify({ error: "key inválida" }),
     };
   }
@@ -69,7 +95,7 @@ exports.main = async (args) => {
 
   return {
     statusCode: 200,
-    headers: { ...cors(), "Content-Type": "application/json" },
+    headers: { ...cors(args), "Content-Type": "application/json" },
     body: JSON.stringify({ rejected: key }),
   };
 };
