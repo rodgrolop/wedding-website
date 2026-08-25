@@ -11,6 +11,7 @@ import { theme } from "./theme";
 import { useAudioEngine } from "./audio/useAudioEngine";
 import { readMode, readMuted } from "./audio/preferences";
 import { useBreakpoint } from "./hooks/useBreakpoint";
+import { useOnScreen } from "./hooks/useOnScreen";
 import Countdown from "./components/countdown/Countdown";
 import LineUp from "./components/names/LineUp";
 import TransportInfoSection from "./components/transport/TransportInfoSection";
@@ -46,17 +47,7 @@ const App = () => {
   // Pause the WebGL render loop when the hero scrolls out of view so the rest
   // of the page scrolls without fighting a 60fps GPU load.
   const heroRef = useRef<HTMLDivElement>(null);
-  const [heroVisible, setHeroVisible] = useState(true);
-  useEffect(() => {
-    const el = heroRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => setHeroVisible(entry.isIntersecting),
-      { threshold: 0 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const heroVisible = useOnScreen(heroRef);
 
   // Warm the track so it can start instantly on entry, and use canplaythrough
   // as the "audio ready" signal. A timeout fallback prevents a stuck gate if

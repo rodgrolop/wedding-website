@@ -12,6 +12,11 @@ export interface Venue {
   website?: string;
 }
 
+// Note shown under the venue blocks (both in the "Paradas" section and the
+// footer), so the text only lives in one place.
+export const BUS_NOTE =
+  "La vuelta del autobús será a las 6:30 aproximadamente. Realiza las mismas paradas que en la ida.";
+
 // Google Maps "get directions" deep link built from the address.
 export const directionsUrl = (address: string) =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(

@@ -1,16 +1,13 @@
 import { useMemo } from "react";
 import type { CSSProperties } from "react";
 import { useBreakpoint } from "../../hooks/useBreakpoint";
-
-// Fisher-Yates shuffle -> returns a new array in random order.
-function shuffle<T>(input: T[]): T[] {
-  const arr = [...input];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
+import { shuffle } from "../../utils/shuffle";
+import {
+  MONO_FONT,
+  mobileSectionHeader,
+  sectionWrapper,
+  sideWord,
+} from "../../sharedStyles";
 
 // Guest names. Rows that originally had two people joined by "y" have been
 // split into separate entries. Order preserved from the source list.
@@ -274,55 +271,12 @@ const LineUp = () => {
 };
 
 const styles: Record<string, CSSProperties> = {
-  wrapper: {
-    position: "relative",
-    width: "100%",
-    // clip the vertical side word to this section (no bleed into neighbours)
-    overflow: "hidden",
-    backgroundColor: "black",
-  },
+  wrapper: sectionWrapper,
   // Mobile header: horizontal, centred, non-rotated.
-  header: {
-    display: "block",
-    boxSizing: "border-box",
-    width: "80%",
-    maxWidth: "1280px",
-    margin: "0 auto",
-    padding: 0,
-    textAlign: "center",
-    fontFamily: "Roboto Mono, monospace",
-    fontWeight: 700,
-    textTransform: "uppercase",
-    lineHeight: 1,
-    fontSize: "clamp(2.5rem, 13vw, 6rem)",
-    color: "black",
-    WebkitTextStroke: "1px white",
-    whiteSpace: "nowrap",
-  },
-  sideText: {
-    // pinned to the screen's right edge; wrapper is full-width so 24px is
-    // measured straight from the screen edge. absolute -> names can overlap it.
-    position: "absolute",
-    right: "24px",
-    // vertically centred within the section
-    top: "50%",
-    // vertical text box (real layout box -> no pre-rotation overflow). rotate
-    // 180 flips it to read bottom-to-top, matching the earlier -90deg look;
-    // translateY(-50%) centres it on the section's vertical axis.
-    writingMode: "vertical-rl",
-    transform: "translateY(-50%) rotate(180deg)",
-    fontFamily: "Roboto Mono, monospace",
-    fontWeight: 700,
-    textTransform: "uppercase",
-    lineHeight: 1,
-    // same size as the countdown numbers
-    fontSize: "clamp(2rem, 12vw, 8rem)",
-    // black fill + 2px white outline (matching the other non-mobile headers)
-    color: "black",
-    WebkitTextStroke: "2px white",
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-  },
+  header: { ...mobileSectionHeader, width: "80%", maxWidth: "1280px" },
+  // Pinned to the screen's right edge; wrapper is full-width so 24px is
+  // measured straight from the screen edge (names can overlap it).
+  sideText: { ...sideWord, right: "24px" },
   container: {
     boxSizing: "border-box",
     // names block: 80% of the viewport, capped at 1280px, centred
@@ -331,7 +285,7 @@ const styles: Record<string, CSSProperties> = {
     margin: "0 auto",
     color: "white",
     padding: "8vh 3vw",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     display: "flex",
     flexWrap: "wrap",
     justifyContent: "center",

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { CSSProperties, ChangeEvent, DragEvent } from "react";
-import { API_BASE } from "./api";
+import { moderatePhoto, signUpload } from "./api";
+import { MONO_FONT } from "../../sharedStyles";
 
 // Downscale big phone photos in the browser before upload: lighter files,
 // faster gallery, and no server-side image processing.
@@ -116,13 +117,7 @@ const PhotoUpload = () => {
         const contentType = "image/jpeg";
 
         update(id, "uploading");
-        const signRes = await fetch(`${API_BASE}/gallery/sign-upload`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contentType, ext: "jpg" }),
-        });
-        if (!signRes.ok) throw new Error("sign-upload");
-        const { uploadUrl, key } = await signRes.json();
+        const { uploadUrl, key } = await signUpload(contentType, "jpg");
 
         const putRes = await fetch(uploadUrl, {
           method: "PUT",
@@ -132,21 +127,7 @@ const PhotoUpload = () => {
         if (!putRes.ok) throw new Error("put");
 
         update(id, "moderating");
-        const modRes = await fetch(`${API_BASE}/gallery/moderate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ key }),
-        });
-        const mod = await modRes.json().catch(() => ({}));
-        const decision = mod.decision;
-        update(
-          id,
-          decision === "approved"
-            ? "approved"
-            : decision === "rejected"
-              ? "rejected"
-              : "manual",
-        );
+        update(id, await moderatePhoto(key));
       } catch {
         update(id, "error");
       }
@@ -306,7 +287,7 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     textAlign: "center",
     color: "white",
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     transition: "border-color 0.15s ease, background-color 0.15s ease",
   },
   dropzoneActive: {
@@ -364,7 +345,7 @@ const styles: Record<string, CSSProperties> = {
     background: "linear-gradient(transparent, rgba(0,0,0,0.75))",
   },
   badge: {
-    fontFamily: "Roboto Mono, monospace",
+    fontFamily: MONO_FONT,
     fontSize: "0.7rem",
     fontWeight: 500,
   },
